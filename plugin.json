@@ -1,0 +1,8 @@
+{
+	"name": "edikabe.tasks",
+	"version": "0.1.0",
+	"title": "Tasks",
+	"description": "A bilingual Kanban board with linked Pi sessions, task tools and filtered cleanup.",
+	"requires": ["pi.chrome", "pi.coding", "pi.harness", "pi.sessions", "pi.transcript"],
+	"icon": "task_alt"
+}
