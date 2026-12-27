@@ -3,8 +3,8 @@ import { it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
 import { Things } from "@earendil-works/pi-roam/v1/server";
 import { owner, TEST_MODEL_PROVIDER, testModelProvider, testServer } from "@earendil-works/pi-roam/v1/testing";
-import { LegacyBoard } from "../own.server.ts";
-import { Board } from "../own.ts";
+import { LegacyBoard } from "../src/own.server.ts";
+import { Board } from "../src/own.ts";
 import { stage } from "./fixture.ts";
 
 const legacy = process.env.LEGACY_TASKS;

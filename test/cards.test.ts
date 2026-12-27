@@ -16,8 +16,10 @@ import {
 	sessionName,
 	sessionState,
 	startStep,
+	TASKS_MAX,
 	taskOf,
-} from "../cards.ts";
+	validSnapshot,
+} from "../src/cards.ts";
 
 const card = (id: string, over: Partial<Card> = {}): Card => ({
 	id,
@@ -191,4 +193,19 @@ it("decides what Start does by how the task's session stands", () => {
 	assert.equal(startStep({ session: "live", sent: true }), "started");
 	assert.equal(startStep({ session: "archived", sent: true }), "archived");
 	assert.equal(startStep({ session: "archived", sent: false }), "archived");
+});
+
+it("accepts a full snapshot and preserves the original rows", () => {
+	const cards = Array.from({ length: TASKS_MAX }, (_, i) =>
+		Object.freeze(card(String(i), { session: "s1", unsent: true })),
+	);
+	assert.equal(validSnapshot(Object.freeze(cards)), true);
+	assert.equal(validSnapshot([...cards, card("extra")]), false);
+});
+it("refuses empty snapshots, duplicates, blank titles and retries without a session", () => {
+	assert.equal(validSnapshot([]), false);
+	assert.equal(validSnapshot([card("1"), card("1", { title: "Different" })]), false);
+	assert.equal(validSnapshot([card("1", { title: "  " })]), false);
+	assert.equal(validSnapshot([card("1", { unsent: true })]), false);
+	assert.equal(validSnapshot([card("1"), card("2", { session: "s2" })]), true);
 });

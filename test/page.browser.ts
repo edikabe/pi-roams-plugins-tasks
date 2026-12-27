@@ -5,8 +5,8 @@ import { MyPreferences } from "@earendil-works/pi-roam/v1/preferences";
 import * as server from "@earendil-works/pi-roam/v1/server";
 import * as sessions from "@earendil-works/pi-roam/v1/sessions";
 import * as testing from "@earendil-works/pi-roam/v1/testing";
-import * as ownServer from "../own.server.ts";
-import * as own from "../own.ts";
+import * as ownServer from "../src/own.server.ts";
+import * as own from "../src/own.ts";
 import { stage } from "./fixture.ts";
 
 const ROOT = await stage();

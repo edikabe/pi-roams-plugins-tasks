@@ -39,6 +39,17 @@ export type Task = {
  */
 export type Card = Task & { readonly session?: string | undefined; readonly unsent?: boolean | undefined };
 
+/** Validate the entire batch before its first write. Unsent tasks must still have a session to retry. */
+export function validSnapshot(cards: readonly Card[]): boolean {
+	if (cards.length === 0 || cards.length > TASKS_MAX) return false;
+	const ids = new Set<string>();
+	for (const card of cards) {
+		if (ids.has(card.id) || cleanTitle(card.title) === null || (card.unsent && !card.session)) return false;
+		ids.add(card.id);
+	}
+	return true;
+}
+
 /** What a new task may say; all but the title has a default. */
 export type NewCard = {
 	readonly title: string;

@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { createLanguage } from "@earendil-works/pi-roam/v1";
-import { COLUMNS, PRIORITIES } from "../cards.ts";
-import { columns, messages, priorities, states } from "../messages.ts";
+import { COLUMNS, PRIORITIES } from "../src/cards.ts";
+import { columns, messages, priorities, states } from "../src/messages.ts";
 
 it("keeps catalog signatures in sync and renders shared states in the reader’s language", () => {
 	const catalogs = messages.translations;
