@@ -1,8 +1,22 @@
 // Board admission, live subscriptions and the methods available to owners and agent tools.
-import { allow, constant, defineFacet, forbidden, invalid, withAbortSignal } from "@earendil-works/pi-roam/v1";
+
+import {
+	allow,
+	type Ctx,
+	constant,
+	defineFacet,
+	forbidden,
+	invalid,
+	type PiRoamPrincipal,
+	until,
+	Workspace,
+	type WorkspaceId,
+	withAbortSignal,
+} from "@earendil-works/pi-roam/v1";
 import { switchesValue } from "@earendil-works/pi-roam/v1/harness";
 import { admitOwner, ServerRuntime } from "@earendil-works/pi-roam/v1/server";
 import { serveToolSwitches } from "@earendil-works/pi-roam/v1/server/harness";
+import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import { TASKS_MAX } from "./cards.ts";
 import { messages } from "./messages.ts";
 import { BoardStore, LegacyBoard } from "./own.server.ts";
@@ -11,7 +25,15 @@ import { tasksPlugin } from "./plugin.ts";
 import { sessionStarter, standingOf } from "./sessions.ts";
 import { cardsOf, read, serveStore } from "./store.ts";
 
-/** The agent tools' switches, a value per tools thing. */
+/** Only attach a session the caller can read. Worker links come from the principal instead. */
+async function checkDiscussion(id: WorkspaceId, ctx: Ctx<PiRoamPrincipal>) {
+	if (ctx.principal?.kind !== "person")
+		throw forbidden("tasks: people only", { message: messages.message("peopleOnly") });
+	const place = await ctx.get(Workspace, { workspace: id });
+	const info = await until(place.info, (v) => v !== undefined, ctx);
+	if (info?.kind !== SessionWorkspace.name)
+		throw invalid("args", "tasks: not a session", { message: messages.message("unavailable") });
+}
 const TasksSwitches = tasksPlugin.thingValue(TasksToolsKind, "switches", switchesValue(TASKS_SWITCHES));
 
 export default defineFacet((host) => {
@@ -24,18 +46,29 @@ export default defineFacet((host) => {
 			const store = self.get(BoardStore, {});
 			const runtime = self.registry(ServerRuntime);
 			const found = self.liveQuery(store.cards.all, {}, { first: TASKS_MAX });
+			const contexts = self.liveQuery(store.discussions.all, {}, { first: TASKS_MAX });
 			const linked = self.liveQuery(store.links.all, {}, { first: TASKS_MAX });
 			return {
-				cards: self.derive([found, linked], ([{ rows }, { rows: links }]) =>
+				cards: self.derive([found, linked, contexts], ([{ rows }, { rows: links }, { rows: ids }]) =>
 					cardsOf(
 						rows.map(({ card }) => read(card)),
 						links,
+						ids,
 					),
 				),
 				list: (args, ctx) => store.list(args, ctx),
-				add: (args, ctx) => store.add(args, ctx),
+				add: async (args, ctx) => {
+					if (ctx.principal?.kind === "worker") return store.add({ ...args, attach: ctx.principal.session }, ctx);
+					if (args.attach) await checkDiscussion(args.attach, ctx);
+					return store.add(args, ctx);
+				},
 				move: (args, ctx) => store.change(args, ctx),
-				update: (args, ctx) => store.change(args, ctx),
+				update: async (args, ctx) => {
+					if (args.detach && ctx.principal?.kind !== "person")
+						throw forbidden("tasks: people only", { message: messages.message("peopleOnly") });
+					if (args.attach) await checkDiscussion(args.attach, ctx);
+					return store.change(args, ctx);
+				},
 				remove: (args, ctx) => store.remove(args, ctx),
 				importLegacy: async (_args, ctx) => {
 					if (ctx.principal?.kind !== "person")

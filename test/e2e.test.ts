@@ -164,9 +164,57 @@ describe("the board on a server", () => {
 			v1.until(board.cards, (now) => now?.length === 1, testing.within("the agent's card", ctx)),
 		);
 		assert.equal(cards?.[0]?.id, task.id);
+		assert.deepEqual(task.discussions, [h.session]);
+		assert.deepEqual(cards?.[0]?.discussions, task.discussions);
 		assert.deepEqual(t.errors, []);
 	});
 
+	it("validates, adds and removes links without replacing the launch session", async () => {
+		const who = await testing.owner(t, context);
+		const pi = await t.host.root(async (ctx) => (await ctx.get(server.Things, {})).pi({}, ctx), context);
+		const provider = await testing.testModelProvider(t, { workspace: pi, by: who, script: ["Ready"] }, context);
+		const make = (name: string) =>
+			t.host.root(
+				async (root) =>
+					(
+						await server.makeWorkspace(
+							await root.get(server.Things, {}),
+							sessions.SessionWorkspace,
+							{
+								workspace: pi,
+								name,
+								input: { model: { provider, model: testing.ids.model("faux-1"), thinking: "off" } },
+								by: { kind: "person", person: who.person },
+							},
+							root,
+						)
+					).workspace,
+				context,
+			);
+		const a = await make("First");
+		const b = await make("Second");
+		await onBoard(who, async (board, ctx) => {
+			await assert.rejects(board.add({ title: "Invalid", attach: pi }, ctx), /not a session/);
+			const { id: task } = await board.add({ title: "Context", attach: a }, ctx);
+			await board.update({ task, attach: b }, ctx);
+			const launched = await board.start({ task }, ctx);
+			assert.deepEqual(launched.discussions, [a, b]);
+			assert.ok(launched.session);
+			const moved = await board.move({ task, column: "done" }, ctx);
+			assert.deepEqual(moved.discussions, [a, b]);
+			const edited = await board.update({ task, detach: [a] }, ctx);
+			assert.deepEqual(edited.discussions, [b]);
+			assert.equal(edited.session, launched.session);
+			const live = await v1.until(
+				board.cards,
+				(c) => c?.[0]?.discussions?.[0] === b,
+				testing.within("updated links", ctx),
+			);
+			assert.deepEqual(live, [edited]);
+			await board.clearDone({ tasks: [task] }, ctx);
+			assert.deepEqual(await board.list({}, ctx), []);
+		});
+	});
 	it("starts a session from a task: its first message the task, the card linked and in progress", async () => {
 		const who = await testing.owner(t, context);
 		const pi = await t.host.root(async (ctx) => (await ctx.get(server.Things, {})).pi({}, ctx), context);

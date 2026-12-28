@@ -10,6 +10,7 @@ import { ErrorLine, useAction, useLinks, useMessages, useWorkspace } from "@eare
 import { WorkingMark } from "@earendil-works/pi-roam/v1/web/transcript";
 import { useEffect, useEffectEvent, useState } from "react";
 import { type Column, sessionState } from "./cards.ts";
+import { DiscussionLink } from "./discussion-link.tsx";
 import { FlagIcon, PlayIcon } from "./icons.tsx";
 import { messages, priorities, states } from "./messages.ts";
 import type { Card, TaskId } from "./own.ts";
@@ -58,6 +59,9 @@ export function CardView({
 			<button className={styles.open} onClick={onOpen} type="button">
 				<span className={styles.titleText}>{card.title}</span>
 			</button>
+			{card.discussions?.map((id) => (
+				<DiscussionLink key={id} id={id} />
+			))}
 			<div className={styles.foot}>
 				<Pick
 					label={t("columnOf", card.title)}

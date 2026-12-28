@@ -4,7 +4,7 @@
 // compares with that, so a field someone else changed meanwhile and the form never touched stays theirs.
 
 import { Button, Field, Form, Input, Stack, TextArea } from "@earendil-works/elanor-react";
-import type { Context } from "@earendil-works/pi-roam/v1";
+import type { Context, WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { ConfirmPopover, ErrorLine, type Owned, useAction, useMessages } from "@earendil-works/pi-roam/v1/web";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import {
@@ -18,6 +18,8 @@ import {
 	saveChange,
 	TITLE_MAX,
 } from "./cards.ts";
+import { DiscussionLink } from "./discussion-link.tsx";
+import { editLinks, linkChanges } from "./discussions.ts";
 import { columns, messages, priorities } from "./messages.ts";
 import type { Card, TaskId } from "./own.ts";
 import { type Option, Pick } from "./pick.tsx";
@@ -30,12 +32,20 @@ export function columnOptions(t: ReturnType<typeof messages.in>): readonly Optio
 /** The board's calls a form makes. */
 export type BoardCalls = Owned & {
 	add(
-		args: { title: string; description: string; priority: Priority; column: Column },
+		args: { attach?: WorkspaceId; title: string; description: string; priority: Priority; column: Column },
 		ctx: Context,
 	): Promise<unknown>;
 	move(args: { task: TaskId; column: Column }, ctx: Context): Promise<unknown>;
 	update(
-		args: { task: TaskId; title?: string; description?: string; priority?: Priority; column?: Column },
+		args: {
+			task: TaskId;
+			attach?: WorkspaceId;
+			detach?: WorkspaceId[];
+			title?: string;
+			description?: string;
+			priority?: Priority;
+			column?: Column;
+		},
 		ctx: Context,
 	): Promise<unknown>;
 	importLegacy(args: Record<string, never>, ctx: Context): Promise<unknown>;
@@ -50,10 +60,12 @@ export type BoardCalls = Owned & {
  * then (its sheet closed while the call was out: whatever is open now is not its to close).
  */
 export function TaskForm({
+	current,
 	card,
 	board,
 	onDone,
 }: {
+	current: WorkspaceId | undefined;
 	readonly card: Card | undefined;
 	readonly board: BoardCalls;
 	readonly onDone: () => void;
@@ -62,6 +74,8 @@ export function TaskForm({
 	const priorityOptions = PRIORITIES.map((value) => ({ value, label: t(priorities[value]) }));
 	// The card as it was when the form opened: what the fields start from and what a save compares with.
 	const [opened] = useState(card);
+	const [ids, setIds] = useState(() => editLinks(opened?.discussions ?? [], opened ? undefined : current));
+	const links = linkChanges(opened?.discussions ?? [], ids);
 	const [title, setTitle] = useState(opened?.title ?? "");
 	const [description, setDescription] = useState(opened?.description ?? "");
 	const [priority, setPriority] = useState<Priority>(opened?.priority ?? "none");
@@ -81,14 +95,15 @@ export function TaskForm({
 	const clean = cleanTitle(title);
 	const draft = { title, description, priority, column };
 	const change = opened === undefined ? null : saveChange(opened, draft);
-	const ready = clean !== null && (opened === undefined || (change !== null && Object.keys(change).length > 0));
+	const ready =
+		clean !== null && (opened === undefined || (change !== null && Object.keys({ ...change, ...links }).length > 0));
 
 	const save = async () => {
 		if (clean === null || !ready) return;
 		const result = await action.run(async (ctx) =>
 			opened === undefined
-				? board.add({ ...draft, title: clean }, ctx)
-				: board.update({ task: opened.id, ...change }, ctx),
+				? board.add({ ...draft, ...links, title: clean }, ctx)
+				: board.update({ task: opened.id, ...change, ...links }, ctx),
 		);
 		if (result.kind === "done") done();
 	};
@@ -134,6 +149,29 @@ export function TaskForm({
 						<Pick label={t("priority")} onPick={setPriority} options={priorityOptions} value={priority} />
 					</Labelled>
 				</div>
+				{current && current !== card?.session ? (
+					<label className={styles.linkRow}>
+						<span>{t("attach")}</span>
+						<input
+							type="checkbox"
+							data-tasks-attach=""
+							checked={ids.includes(current)}
+							onChange={(event) =>
+								setIds(event.target.checked ? editLinks(ids, current) : editLinks(ids, undefined, [current]))
+							}
+						/>
+					</label>
+				) : null}
+				{ids
+					.filter((id) => id !== current)
+					.map((id) => (
+						<div key={id} className={styles.linkRow}>
+							<DiscussionLink id={id} />
+							<Button type="button" hierarchy="tertiary" onClick={() => setIds(editLinks(ids, undefined, [id]))}>
+								{t("detach")}
+							</Button>
+						</div>
+					))}
 				<ErrorLine text={action.error} />
 				<div className={styles.actions}>
 					{card === undefined ? null : (

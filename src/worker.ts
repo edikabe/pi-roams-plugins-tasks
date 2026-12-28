@@ -46,7 +46,7 @@ function list() {
 			"Lists the board's tasks in the order they were made, each with its id, title, description, priority, column " +
 			"and when it was made (`createdAt`, milliseconds); a task that started a session names it (`session`, the " +
 			"session's workspace id; `unsent` while it waits for its first message). `column` lists one column only; " +
-			"return only what you need.",
+			"`discussions` lists associated sessions. Return only what you need.",
 		parameters: obj({ column: opt(ColumnArg) }),
 		structuredOutputSchema: obj({ tasks: arr(Card) }),
 		replay: "safe",
@@ -63,7 +63,7 @@ function add() {
 		description:
 			"Adds a task: a `title`, and where they differ from the defaults a plain-text `description`, a `priority` " +
 			`(${PRIORITIES.join(", ")}; default none) and the \`column\` it starts in (default backlog). Answers the task ` +
-			"with its id.",
+			"with its id, automatically linked to this discussion.",
 		parameters: AddArgs,
 		structuredOutputSchema: Card,
 		execute: async (args, _api, context) =>

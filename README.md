@@ -1,6 +1,6 @@
 # Tasks
 
-[Français](README.fr.md) · A shared Kanban board for Pi Roam. Use it as an app or beside a conversation. Both views follow the same cards live. English and French follow Pi’s language preference, including while a form is open.
+[Français](README.fr.md) · [Roadmap](https://github.com/edikabe/pi-roam-tasks/blob/main/ROADMAP.md) · A shared Kanban board for Pi Roam. Use it as an app or beside a conversation. Both views follow the same cards live. English and French follow Pi’s language preference, including while a form is open.
 
 ## Use the board
 
@@ -8,6 +8,12 @@
 - **New task** accepts a title, description, priority and starting column. Click a title to edit it. Save with Cmd/Ctrl+Enter. Move tasks by dragging or using the card’s column picker.
 - Filter by title. **Clear** in **Done** asks for confirmation with the number of matching cards. It **permanently deletes only the visible completed tasks**. The server skips tasks already deleted or moved out of Done. Clear the filter first to include every completed task. Removing a card never stops or deletes a session.
 - **Start session** creates a conversation in Global using its defaults, sends the task and ID and moves the card to In progress. Click a session’s status to open it. **Idle** does not mean Done. If delivery fails, **Send again** retries the same message. Archived sessions keep their links; removed sessions can be replaced.
+
+## Filter by discussion
+
+The app opens on **All tasks**. Beside a chat, **This discussion** shows tasks created there by agents, cards linked manually and the card that launched the session. **No discussion** finds cards without either kind of link. Title search and **Clear** apply only to the filtered cards.
+
+New cards in the pane have **Link to this discussion** checked by default. To link an existing card, switch to **All tasks**, open it, check the box and save. Repeat in another chat to keep both links. Click a discussion name on the card to open it. Unlinking never deletes a discussion or undoes a ▶ launch. Filters do not change access rights.
 
 ## Migrate from `local.tasks` (optional)
 

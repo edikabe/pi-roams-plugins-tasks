@@ -132,6 +132,11 @@ for (const look of ["desktop-light", "desktop-dark", "phone-light"] as const) {
 					for (const title of ["Test A", "Test B", "Hidden"])
 						await target.add({ title, column: "done", priority: "high" }, ctx);
 				}, context);
+				if (!withLegacy) {
+					assert.match(await b.text('[aria-label="Filter by discussion"]'), /This discussion/);
+					await b.click('[aria-label="Filter by discussion"]');
+					await pick("No discussion");
+				}
 				if (withLegacy) {
 					await b.click("[data-tasks-import]");
 					await b.click("[data-tasks-import-confirm] [data-things-confirm-go]");
@@ -143,6 +148,7 @@ for (const look of ["desktop-light", "desktop-dark", "phone-light"] as const) {
 				if (!withLegacy) {
 					await language("fr");
 					await b.wait(`document.querySelector('[data-tasks-clear]')?.textContent.includes('Nettoyer')`);
+					assert.match(await b.text('[aria-label="Filtrer par discussion"]'), /Sans discussion/);
 					assert.match(await b.text("[data-tasks-new]"), /Nouvelle tâche/);
 					assert.match(await b.text('[data-tasks-column="done"]'), /Haute/);
 					await b.evaluate(`document.querySelector('[data-tasks-clear]').scrollIntoView({inline:'end'})`);
@@ -198,11 +204,13 @@ for (const look of ["desktop-light", "desktop-dark", "phone-light"] as const) {
 			await browser.click("[data-tasks-new]");
 			await browser.type("[data-tasks-title]", "Write the report");
 			await browser.type("[data-tasks-description]", "Short and true.");
+			assert.ok(await browser.evaluate(`document.querySelector("[data-tasks-attach]").checked`));
 			await shot("2-new");
 			await browser.click("[data-tasks-save]");
 			await browser.wait(`${card("Write the report", "backlog")} !== undefined`);
 			await browser.wait(`document.querySelector('[data-tasks-title]') === null`);
 
+			await browser.wait(`document.querySelector("[data-tasks-discussion]")?.textContent === "Board"`);
 			// A second one, urgent, saved by Ctrl+Enter.
 			await browser.click("[data-tasks-new]");
 			await browser.type("[data-tasks-title]", "Call the bank");
@@ -382,6 +390,8 @@ for (const look of ["desktop-light", "desktop-dark", "phone-light"] as const) {
 			}, context);
 
 			await openBoard();
+			await browser.click('[aria-label="Filter by discussion"]');
+			await pick("All tasks");
 			const mine = `[data-tasks-card="${task.id}"]`;
 			await browser.wait(`document.querySelector('${mine} [data-tasks-session="unsent"]') !== null`);
 			await shot("13-unsent");
@@ -478,8 +488,21 @@ for (const look of ["desktop-light", "desktop-dark", "phone-light"] as const) {
 			await b.wait(`${card("From the app", "backlog")}!==undefined`);
 			await b.wait(`!document.querySelector('[data-tasks-title]')`);
 			await shot("app");
+			await language("en");
 			await openBoard();
+			await b.wait(`${card("Call the bank")}!==undefined`);
+			assert.ok(await b.evaluate(`${card("From the app")}===undefined`));
+			await b.click('[aria-label="Filter by discussion"]');
+			await pick("All tasks");
 			await b.wait(`${card("From the app", "backlog")}!==undefined`);
+			await b.evaluate(`${card("From the app")}.querySelector('button').setAttribute('data-open-global','')`);
+			await b.click("[data-open-global]");
+			await b.click("[data-tasks-attach]");
+			await b.click("[data-tasks-save]");
+			await b.wait(`!document.querySelector('[data-tasks-title]')`);
+			await b.click('[aria-label="Filter by discussion"]');
+			await pick("This discussion");
+			await b.wait(`${card("From the app")}?.querySelector('[data-tasks-discussion]')?.textContent==='Board'`);
 			await page.open("/?app=edikabe.tasks.app");
 			// A session link should leave this app for the conversation in Coding.
 			await b.wait(`document.querySelector('a[data-tasks-session]') !== null`);

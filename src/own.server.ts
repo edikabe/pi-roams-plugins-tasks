@@ -14,7 +14,7 @@ import {
 	WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
 import { TASKS_MAX } from "./cards.ts";
-import { AddArgs, baseBoard, Card, ChangeArgs, ClearDoneArgs, TaskId } from "./own.ts";
+import { baseBoard, Card, ClearDoneArgs, LinkedAdd, LinkedChange, TaskId } from "./own.ts";
 import { tasksPlugin } from "./plugin.ts";
 
 /**
@@ -39,16 +39,18 @@ const OfSession = obj({ task: TaskId, session: WorkspaceId });
 // This contract is only held, never served. No dependency on the old plugin at startup.
 export const LegacyBoard = plugin("local.tasks").remote("board", { version: 2, ...baseBoard });
 
+export const DiscussionRow = obj({ task: TaskId, discussions: arr(WorkspaceId) });
 export const BoardStore = tasksPlugin.local("store", {
-	version: 1,
+	version: 2,
 	params: {},
 	members: {
 		cards: queries(obj({ card: Stored }), { all: obj({}) }),
+		discussions: queries(DiscussionRow, { all: obj({}) }),
 		links: queries(Link, { all: obj({}) }),
 		list: method(obj({}), arr(Card)),
 		get: method(obj({ task: TaskId }), Card),
-		add: method(AddArgs, Card),
-		change: method(ChangeArgs, Card),
+		add: method(LinkedAdd, Card),
+		change: method(LinkedChange, Card),
 		remove: method(obj({ task: TaskId })),
 		clearDone: method(ClearDoneArgs),
 		copyIntoEmpty: method(obj({ cards: arr(Card, { min: 1, max: TASKS_MAX }) })),

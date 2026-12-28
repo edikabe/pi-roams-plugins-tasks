@@ -4,6 +4,7 @@
 // a person or an agent, shows as it commits. A move shows at the press and is put right by the server's answer.
 
 import { Button } from "@earendil-works/elanor-react";
+import type { WorkspaceId } from "@earendil-works/pi-roam/v1";
 import {
 	AddIcon,
 	ConfirmPopover,
@@ -22,9 +23,11 @@ import { SessionParts } from "@earendil-works/pi-roam/v1/web/transcript";
 import { type DragEvent, startTransition, useEffect, useOptimistic, useState } from "react";
 import { CardView } from "./card-view.tsx";
 import { type Column, changed, columnsOf } from "./cards.ts";
+import { defaultScope, inScope, type Scope } from "./discussions.ts";
 import { ColumnIcon } from "./icons.tsx";
 import { columns, messages } from "./messages.ts";
 import { Board, type Card, type TaskId } from "./own.ts";
+import { Pick } from "./pick.tsx";
 import { type BoardCalls, TaskForm } from "./task-sheet.tsx";
 import styles from "./tasks.module.css";
 
@@ -34,7 +37,7 @@ const READ = ["cards"] as const;
 type Move = { readonly task: TaskId; readonly column: Column };
 
 /** The board once its cards are read, or why it can't be shown. */
-function BoardScreen() {
+function BoardScreen({ current }: { current?: WorkspaceId }) {
 	const hold = useHeld(Board, {}, READ);
 	switch (hold.kind) {
 		case "loading":
@@ -52,15 +55,15 @@ function BoardScreen() {
 				</div>
 			);
 		case "ready":
-			return <BoardView board={hold.held.plain} cards={hold.held.data.cards} />;
+			return <BoardView key={current} current={current} board={hold.held.plain} cards={hold.held.data.cards} />;
 	}
 }
 
 /** The board in a pane of a session's side area, which insets nothing itself. */
-export function BoardPane() {
+export function BoardPane({ session }: { session: WorkspaceId }) {
 	return (
 		<div className={styles.pane} data-tasks-pane="">
-			<BoardScreen />
+			<BoardScreen current={session} />
 		</div>
 	);
 }
@@ -76,11 +79,21 @@ export function BoardApp() {
 	);
 }
 
-function BoardView({ board, cards }: { readonly board: BoardCalls; readonly cards: readonly Card[] }) {
+function BoardView({
+	board,
+	cards,
+	current,
+}: {
+	current: WorkspaceId | undefined;
+	readonly board: BoardCalls;
+	readonly cards: readonly Card[];
+}) {
 	const { t } = useMessages(messages);
 	const hasLegacy = useRegistry(SessionParts)?.some(
 		(part) => part.slot === "side" && part.part === "local.tasks.pane",
 	);
+	const [scope, setScope] = useState<Scope>(defaultScope(current));
+	const scopes: Scope[] = current ? ["allTasks", "thisDiscussion", "unlinked"] : ["allTasks", "unlinked"];
 	const [query, setQuery] = useState("");
 	const [opened, setOpened] = useState<TaskId>();
 	const [dragging, setDragging] = useState<TaskId>();
@@ -129,6 +142,12 @@ function BoardView({ board, cards }: { readonly board: BoardCalls; readonly card
 						value={query}
 					/>
 				</div>
+				<Pick
+					label={t("scope")}
+					value={scope}
+					onPick={setScope}
+					options={scopes.map((value) => ({ value, label: t(value) }))}
+				/>
 				{hasLegacy && cards.length === 0 ? (
 					<ConfirmPopover
 						act={t("importAct")}
@@ -138,6 +157,7 @@ function BoardView({ board, cards }: { readonly board: BoardCalls; readonly card
 						onConfirm={async (ctx) => {
 							await board.importLegacy({}, ctx);
 							setQuery("");
+							setScope("allTasks");
 						}}
 						trigger={
 							<Button data-tasks-import="" hierarchy="tertiary">
@@ -152,7 +172,10 @@ function BoardView({ board, cards }: { readonly board: BoardCalls; readonly card
 			</header>
 			<ErrorLine text={action.error} />
 			<div className={styles.columns}>
-				{columnsOf(shown, query).map(({ column, cards: inside }) => (
+				{columnsOf(
+					shown.filter((card) => inScope(card, scope, current)),
+					query,
+				).map(({ column, cards: inside }) => (
 					<section
 						aria-label={t(columns[column])}
 						className={styles.column}
@@ -212,7 +235,9 @@ function BoardView({ board, cards }: { readonly board: BoardCalls; readonly card
 								/>
 							))}
 							{inside.length === 0 ? (
-								<p className={styles.empty}>{query.trim() === "" ? t("empty") : t("noMatch")}</p>
+								<p className={styles.empty}>
+									{scope === "allTasks" && query.trim() === "" ? t("empty") : t("noMatch")}
+								</p>
 							) : null}
 						</div>
 					</section>
@@ -220,12 +245,12 @@ function BoardView({ board, cards }: { readonly board: BoardCalls; readonly card
 			</div>
 			{sheet.isOpen("new") ? (
 				<SheetFrame onClose={sheet.close} title={t("newTask")}>
-					<TaskForm board={board} card={undefined} onDone={sheet.close} />
+					<TaskForm current={current} board={board} card={undefined} onDone={sheet.close} />
 				</SheetFrame>
 			) : null}
 			{editing && openedCard !== undefined ? (
 				<SheetFrame onClose={sheet.close} title={t("task")}>
-					<TaskForm board={board} card={openedCard} key={openedCard.id} onDone={sheet.close} />
+					<TaskForm current={current} board={board} card={openedCard} key={openedCard.id} onDone={sheet.close} />
 				</SheetFrame>
 			) : null}
 		</section>

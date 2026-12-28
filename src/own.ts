@@ -44,7 +44,13 @@ export type Task = Static<typeof Task>;
  * A task as the board shows it: its row, the session it started once it did (the session's workspace), and `unsent`
  * while that session has not got its first message (Start sends it again).
  */
-export const Card = obj({ ...TASK, session: opt(WorkspaceId), unsent: opt(bool()) });
+const LegacyCard = obj({ ...TASK, session: opt(WorkspaceId), unsent: opt(bool()) });
+export const Card = obj({
+	...TASK,
+	discussions: opt(arr(WorkspaceId)),
+	session: opt(WorkspaceId),
+	unsent: opt(bool()),
+});
 export type Card = Static<typeof Card>;
 
 /** How a task's session stands in Pi (cards.ts's `SessionStanding`). */
@@ -54,12 +60,14 @@ const Title = str({ min: 1, max: TITLE_MAX });
 const Description = str({ max: DESCRIPTION_MAX });
 
 /** What `add` takes: a title, and what else differs from a plain task in the backlog. */
-export const AddArgs = obj({
+const addFields = {
 	title: Title,
 	description: opt(Description),
 	priority: opt(Priority),
 	column: opt(Column),
-});
+};
+export const AddArgs = obj(addFields);
+export const LinkedAdd = obj({ ...addFields, attach: opt(WorkspaceId) });
 
 /** What the agents' `update` tool takes: the task and only the fields to change (its column is `move`'s). */
 export const UpdateArgs = obj({
@@ -70,27 +78,29 @@ export const UpdateArgs = obj({
 });
 
 /** What a change takes: the task, and only the fields to change, its column among them. */
-export const ChangeArgs = obj({
+const changeFields = {
 	task: TaskId,
 	title: opt(Title),
 	description: opt(Description),
 	priority: opt(Priority),
 	column: opt(Column),
-});
+};
+const ChangeArgs = obj(changeFields);
+export const LinkedChange = obj({ ...changeFields, attach: opt(WorkspaceId), detach: opt(arr(WorkspaceId)) });
 
 /** Wire shape shared with local.tasks 0.4.0 (v2). Keep this stable for the optional reader. */
 export const baseBoard = {
 	params: {},
 	hostAddress: () => Server(),
 	admission: obj({}),
-	state: { cards: arr(Card) },
+	state: { cards: arr(LegacyCard) },
 	methods: {
 		/** Every task, in the order they were made. */
-		list: method(obj({}), arr(Card)),
-		add: method(AddArgs, Card),
-		move: method(obj({ task: TaskId, column: Column }), Card),
+		list: method(obj({}), arr(LegacyCard)),
+		add: method(AddArgs, LegacyCard),
+		move: method(obj({ task: TaskId, column: Column }), LegacyCard),
 		/** Changes the fields given; the page's form sends a column with them, the agents' tool none. */
-		update: method(ChangeArgs, Card),
+		update: method(ChangeArgs, LegacyCard),
 		remove: method(obj({ task: TaskId })),
 		/**
 		 * Starts a session for a task, as the person calling: a new session in Pi named by the task's title, its first
@@ -98,7 +108,7 @@ export const baseBoard = {
 		 * task whose session never got that message, sends it again; for one whose session was removed, starts anew.
 		 * Refused where the session has its message, or is archived.
 		 */
-		start: method(obj({ task: TaskId }), Card),
+		start: method(obj({ task: TaskId }), LegacyCard),
 		/** How a task's session stands, asked when its card can no longer read it. */
 		standing: method(obj({ task: TaskId }), Standing),
 	},
@@ -106,10 +116,16 @@ export const baseBoard = {
 
 /** A separate board and storage namespace, never a replacement server for local.tasks. */
 export const Board = tasksPlugin.remote("board", {
-	version: 1,
+	version: 2,
 	...baseBoard,
+	state: { cards: arr(Card) },
 	methods: {
 		...baseBoard.methods,
+		list: method(obj({}), arr(Card)),
+		add: method(LinkedAdd, Card),
+		move: method(obj({ task: TaskId, column: Column }), Card),
+		update: method(LinkedChange, Card),
+		start: method(obj({ task: TaskId }), Card),
 		clearDone: method(ClearDoneArgs),
 		importLegacy: method(obj({})),
 	},

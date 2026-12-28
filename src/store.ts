@@ -1,5 +1,6 @@
 // Only the store writes task rows and session links. Both live views and list() use the same projection.
 import {
+	arr,
 	bool,
 	type FacetHost,
 	invalid,
@@ -13,6 +14,7 @@ import {
 	WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
 import { changed, newCard, ordered, TASKS_MAX, taskOf, validSnapshot } from "./cards.ts";
+import { editLinks } from "./discussions.ts";
 import { messages } from "./messages.ts";
 import { BoardStore, type Link, Stored } from "./own.server.ts";
 import type { Card, Task, TaskId } from "./own.ts";
@@ -34,6 +36,14 @@ const Links = tasksPlugin.table("sessions", {
 	key: ["task"],
 });
 
+const Discussions = tasksPlugin.table("discussions", {
+	version: 1,
+	columns: { task: str<TaskId>(), discussions: json(arr(WorkspaceId), { version: 1 }) },
+	key: ["task"],
+});
+function contextual(card: Card, discussions?: WorkspaceId[]): Card {
+	return discussions?.length ? { ...card, discussions } : card;
+}
 const noTitle = () => invalid("args", "tasks: a task needs a title", { message: messages.message("noTitle") });
 const noTask = (task: string) =>
 	invalid("args", `tasks: no task ${task} on the board (it may have been deleted): list the tasks for their ids`, {
@@ -49,16 +59,27 @@ const withSession = (task: Task, link: Pick<Link, "session" | "sent"> | undefine
 	link === undefined ? task : { ...task, session: link.session, ...(link.sent ? {} : { unsent: true }) };
 
 /** The cards of `tasks`, each with its session from `links`, in the order they were made. */
-export function cardsOf(tasks: readonly Task[], links: readonly Link[]): Card[] {
+export function cardsOf(
+	tasks: readonly Task[],
+	links: readonly Link[],
+	contexts: readonly { task: TaskId; discussions: WorkspaceId[] }[],
+): Card[] {
+	const byContext = new Map(contexts.map((c) => [c.task, c.discussions]));
 	const byTask = new Map(links.map((link) => [link.task, link]));
-	return ordered(tasks.map((task) => withSession(task, byTask.get(task.id))));
+	return ordered(tasks.map((task) => contextual(withSession(task, byTask.get(task.id)), byContext.get(task.id))));
 }
 
 export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(BoardStore, (_params, self) => {
 		const rows = self.table(Rows);
 		const links = self.table(Links);
+		const discussions = self.table(Discussions);
 		return {
+			discussions: self.queries(
+				discussions,
+				{ reads: ["task", "discussions"], map: ({ task, discussions }) => ({ task, discussions }) },
+				{ all: (_args: object) => query(Discussions) },
+			),
 			cards: self.queries(
 				rows,
 				{ reads: ["card"], map: ({ card }) => ({ card }) },
@@ -75,13 +96,18 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 					for await (const { card } of tx.rows(rows, query(Rows))) tasks.push(read(card));
 					const linked: Link[] = [];
 					for await (const link of tx.rows(links, query(Links))) linked.push(link);
-					return cardsOf(tasks, linked);
+					const contexts = [];
+					for await (const row of tx.rows(discussions, query(Discussions))) contexts.push(row);
+					return cardsOf(tasks, linked, contexts);
 				}, ctx),
 			get: ({ task }, ctx) =>
 				self.tx(async (tx) => {
 					const row = await tx.get(rows, { id: task });
 					if (row === undefined) throw noTask(task);
-					return withSession(read(row.card), await tx.get(links, { task }));
+					return contextual(
+						withSession(read(row.card), await tx.get(links, { task })),
+						(await tx.get(discussions, { task }))?.discussions,
+					);
 				}, ctx),
 			add: (input, ctx) =>
 				self.tx(async (tx) => {
@@ -94,7 +120,8 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 							message: messages.message("boardFull", TASKS_MAX),
 						});
 					tx.put(rows, { id: card.id, at: card.createdAt, card });
-					return card;
+					if (input.attach) tx.put(discussions, { task: card.id, discussions: [input.attach] });
+					return contextual(card, input.attach ? [input.attach] : []);
 				}, ctx),
 			change: ({ task, ...change }, ctx) =>
 				self.tx(async (tx) => {
@@ -103,12 +130,19 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 					const card = changed(read(row.card), change);
 					if (card === null) throw noTitle();
 					tx.put(rows, { id: card.id, at: card.createdAt, card });
-					return withSession(card, await tx.get(links, { task }));
+					const before = await tx.get(discussions, { task });
+					const ids = editLinks(before?.discussions ?? [], change.attach, change.detach);
+					if (change.attach || change.detach) {
+						if (ids.length) tx.put(discussions, { task, discussions: ids });
+						else tx.delete(discussions, { task });
+					}
+					return contextual(withSession(card, await tx.get(links, { task })), ids);
 				}, ctx),
 			remove: ({ task }, ctx) =>
 				self.tx(async (tx) => {
 					if ((await tx.get(rows, { id: task })) === undefined) throw noTask(task);
 					tx.delete(rows, { id: task });
+					tx.delete(discussions, { task });
 					tx.delete(links, { task });
 					return null;
 				}, ctx),
@@ -126,8 +160,9 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 							message: messages.message("invalidLegacy"),
 						});
 					}
-					for (const { session, unsent, ...card } of cards) {
+					for (const { session, unsent, discussions: ids, ...card } of cards) {
 						tx.put(rows, { id: card.id, at: card.createdAt, card });
+						if (ids?.length) tx.put(discussions, { task: card.id, discussions: ids });
 						if (session !== undefined)
 							tx.put(links, { task: card.id, session, sent: !unsent, at: card.createdAt });
 					}
@@ -139,6 +174,7 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 						const row = await tx.get(rows, { id: task });
 						if (row === undefined || read(row.card).column !== "done") continue;
 						tx.delete(rows, { id: task });
+						tx.delete(discussions, { task });
 						tx.delete(links, { task });
 					}
 					return null;
@@ -152,7 +188,10 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 					const card = changed(before, { column: "in-progress" }) ?? before;
 					tx.put(rows, { id: card.id, at: card.createdAt, card });
 					tx.put(links, { task, session, at: Date.now(), sent: false });
-					return withSession(card, { session, sent: false });
+					return contextual(
+						withSession(card, { session, sent: false }),
+						(await tx.get(discussions, { task }))?.discussions,
+					);
 				}, ctx),
 			sent: ({ task, session }, ctx) =>
 				self.tx(async (tx) => {
