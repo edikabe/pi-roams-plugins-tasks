@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
 import * as v1 from "@earendil-works/pi-roam/v1";
+import { Project } from "@earendil-works/pi-roam/v1/coding";
 import { MyPreferences } from "@earendil-works/pi-roam/v1/preferences";
 import * as server from "@earendil-works/pi-roam/v1/server";
 import * as sessions from "@earendil-works/pi-roam/v1/sessions";
@@ -57,7 +58,7 @@ for (const look of ["desktop-light", "desktop-dark", "phone-light"] as const) {
 					{ workspace: pi, name, input: { model }, by: { kind: "person", person: page.as.person } },
 					root,
 				);
-				return made.workspace as string;
+				return made.workspace;
 			}, context);
 		};
 
@@ -117,6 +118,10 @@ for (const look of ["desktop-light", "desktop-dark", "phone-light"] as const) {
 			);
 		};
 
+		const selectScope = async (label: string) => {
+			await page.browser.click('[aria-label="Filter by discussion or space"]');
+			await pick(label);
+		};
 		const boardOf = (ctx: Parameters<Parameters<typeof page.server.host.root>[0]>[0]) => ctx.get(own.Board, {});
 
 		it(
@@ -133,9 +138,8 @@ for (const look of ["desktop-light", "desktop-dark", "phone-light"] as const) {
 						await target.add({ title, column: "done", priority: "high" }, ctx);
 				}, context);
 				if (!withLegacy) {
-					assert.match(await b.text('[aria-label="Filter by discussion"]'), /This discussion/);
-					await b.click('[aria-label="Filter by discussion"]');
-					await pick("No discussion");
+					assert.match(await b.text('[aria-label="Filter by discussion or space"]'), /This discussion/);
+					await selectScope("No discussion");
 				}
 				if (withLegacy) {
 					await b.click("[data-tasks-import]");
@@ -148,7 +152,7 @@ for (const look of ["desktop-light", "desktop-dark", "phone-light"] as const) {
 				if (!withLegacy) {
 					await language("fr");
 					await b.wait(`document.querySelector('[data-tasks-clear]')?.textContent.includes('Nettoyer')`);
-					assert.match(await b.text('[aria-label="Filtrer par discussion"]'), /Sans discussion/);
+					assert.match(await b.text('[aria-label="Filtrer par discussion ou espace"]'), /Sans discussion/);
 					assert.match(await b.text("[data-tasks-new]"), /Nouvelle tâche/);
 					assert.match(await b.text('[data-tasks-column="done"]'), /Haute/);
 					await b.evaluate(`document.querySelector('[data-tasks-clear]').scrollIntoView({inline:'end'})`);
@@ -390,8 +394,7 @@ for (const look of ["desktop-light", "desktop-dark", "phone-light"] as const) {
 			}, context);
 
 			await openBoard();
-			await browser.click('[aria-label="Filter by discussion"]');
-			await pick("All tasks");
+			await selectScope("All tasks");
 			const mine = `[data-tasks-card="${task.id}"]`;
 			await browser.wait(`document.querySelector('${mine} [data-tasks-session="unsent"]') !== null`);
 			await shot("13-unsent");
@@ -469,6 +472,7 @@ for (const look of ["desktop-light", "desktop-dark", "phone-light"] as const) {
 			await page.open("/?app=edikabe.tasks.app");
 			await b.wait(`document.querySelector('[data-tasks-app] [data-tasks="ready"]')!==null`);
 			await b.wait(`${card("In a pane", "in-progress")}!==undefined`);
+			assert.match(await b.text('[aria-label="Filter by discussion link"]'), /All tasks/);
 			if (!look.startsWith("phone")) {
 				assert.ok(
 					await b.evaluate(
@@ -487,21 +491,21 @@ for (const look of ["desktop-light", "desktop-dark", "phone-light"] as const) {
 			await b.click("[data-tasks-save]");
 			await b.wait(`${card("From the app", "backlog")}!==undefined`);
 			await b.wait(`!document.querySelector('[data-tasks-title]')`);
+			if (!withLegacy)
+				assert.match(await b.text('[aria-label="Filtrer par lien avec une discussion"]'), /Toutes les tâches/);
 			await shot("app");
 			await language("en");
 			await openBoard();
 			await b.wait(`${card("Call the bank")}!==undefined`);
 			assert.ok(await b.evaluate(`${card("From the app")}===undefined`));
-			await b.click('[aria-label="Filter by discussion"]');
-			await pick("All tasks");
+			await selectScope("All tasks");
 			await b.wait(`${card("From the app", "backlog")}!==undefined`);
 			await b.evaluate(`${card("From the app")}.querySelector('button').setAttribute('data-open-global','')`);
 			await b.click("[data-open-global]");
 			await b.click("[data-tasks-attach]");
 			await b.click("[data-tasks-save]");
 			await b.wait(`!document.querySelector('[data-tasks-title]')`);
-			await b.click('[aria-label="Filter by discussion"]');
-			await pick("This discussion");
+			await selectScope("This discussion");
 			await b.wait(`${card("From the app")}?.querySelector('[data-tasks-discussion]')?.textContent==='Board'`);
 			await page.open("/?app=edikabe.tasks.app");
 			// A session link should leave this app for the conversation in Coding.
@@ -512,6 +516,62 @@ for (const look of ["desktop-light", "desktop-dark", "phone-light"] as const) {
 			// Let the composer finish acquiring the test model before tearing down its page.
 			await b.wait(`document.body.innerText.includes("faux-1")`);
 			assert.deepEqual(await b.leave(), []);
+			assert.deepEqual(b.errors, []);
+			assert.deepEqual(page.server.errors, []);
+		});
+		it("shows current and parent spaces and follows moves without reloading", async () => {
+			const { browser: b } = page;
+			await language("en");
+			const pi = await page.server.host.root(async (ctx) => (await ctx.get(server.Things, {})).pi({}, ctx), context);
+			const make = (workspace: v1.WorkspaceId, name: string) =>
+				page.server.host.root(
+					async (ctx) =>
+						(
+							await server.makeWorkspace(
+								await ctx.get(server.Things, {}),
+								Project,
+								{ workspace, name, input: { folder: ROOT }, by: { kind: "person", person: page.as.person } },
+								ctx,
+							)
+						).workspace,
+					context,
+				);
+			const outer = await make(pi, "Studio");
+			const top = await make(outer, "Studio");
+			const sub = await make(top, "Design");
+			const here = await makeSession("Here", "Yes");
+			const other = await makeSession("Other", "Yes");
+			const client = await page.server.client(page.as, context);
+			const move = (workspace: v1.WorkspaceId, from: v1.WorkspaceId, to: v1.WorkspaceId) =>
+				client.root(
+					async (ctx) =>
+						v1
+							.withTicks(await ctx.get(v1.Workspace, { workspace: from }), "move")!
+							.moveWorkspace({ workspace, to }, ctx),
+					context,
+				);
+			await move(here, pi, sub);
+			await move(other, pi, top);
+			await client.root(async (ctx) => {
+				const board = await boardOf(ctx);
+				await board.add({ title: "Inside", attach: here }, ctx);
+				await board.add({ title: "Outside", attach: other }, ctx);
+			}, context);
+			beside = here;
+			await openBoard();
+			await b.wait(`${card("Inside")}!==undefined`);
+			await selectScope("Space: Global › Studio");
+			await b.wait(`${card("Outside")}!==undefined`);
+			await selectScope("Space: Global › Studio › Studio");
+			await b.wait(`${card("Outside")}!==undefined && ${card("Inside")}!==undefined`);
+			await selectScope("This space: Design");
+			await b.wait(`${card("Outside")}===undefined && ${card("Inside")}!==undefined`);
+			await move(other, top, sub);
+			await b.wait(`${card("Outside")}!==undefined`);
+			await language("fr");
+			await b.wait(`document.body.innerText.includes('Cet espace : Design')`);
+			await move(here, sub, pi);
+			await b.wait(`document.body.innerText.includes('Cette discussion') && ${card("Outside")}===undefined`);
 			assert.deepEqual(b.errors, []);
 			assert.deepEqual(page.server.errors, []);
 		});

@@ -4,7 +4,7 @@
 // a person or an agent, shows as it commits. A move shows at the press and is put right by the server's answer.
 
 import { Button } from "@earendil-works/elanor-react";
-import type { WorkspaceId } from "@earendil-works/pi-roam/v1";
+import { PI_WORKSPACE, type RolePlaceRow, type WorkspaceId } from "@earendil-works/pi-roam/v1";
 import {
 	AddIcon,
 	ConfirmPopover,
@@ -16,6 +16,7 @@ import {
 	useHeld,
 	useMessages,
 	useRegistry,
+	useRolePlaces,
 	useSheet,
 } from "@earendil-works/pi-roam/v1/web";
 import { TitleBarTitle } from "@earendil-works/pi-roam/v1/web/chrome";
@@ -23,13 +24,14 @@ import { SessionParts } from "@earendil-works/pi-roam/v1/web/transcript";
 import { type DragEvent, startTransition, useEffect, useOptimistic, useState } from "react";
 import { CardView } from "./card-view.tsx";
 import { type Column, changed, columnsOf } from "./cards.ts";
-import { defaultScope, inScope, type Scope } from "./discussions.ts";
+import { inScope } from "./discussions.ts";
 import { ColumnIcon } from "./icons.tsx";
 import { columns, messages } from "./messages.ts";
 import { Board, type Card, type TaskId } from "./own.ts";
 import { Pick } from "./pick.tsx";
 import { type BoardCalls, TaskForm } from "./task-sheet.tsx";
 import styles from "./tasks.module.css";
+import { useScope } from "./use-scope.ts";
 
 /** What the app reads of the board. */
 const READ = ["cards"] as const;
@@ -37,7 +39,9 @@ const READ = ["cards"] as const;
 type Move = { readonly task: TaskId; readonly column: Column };
 
 /** The board once its cards are read, or why it can't be shown. */
-function BoardScreen({ current }: { current?: WorkspaceId }) {
+const EMPTY: readonly RolePlaceRow[] = [];
+const ANY_PLACE = {} as const;
+function BoardScreen({ current, places = EMPTY }: { current?: WorkspaceId; places?: readonly RolePlaceRow[] }) {
 	const hold = useHeld(Board, {}, READ);
 	switch (hold.kind) {
 		case "loading":
@@ -55,15 +59,24 @@ function BoardScreen({ current }: { current?: WorkspaceId }) {
 				</div>
 			);
 		case "ready":
-			return <BoardView key={current} current={current} board={hold.held.plain} cards={hold.held.data.cards} />;
+			return (
+				<BoardView
+					places={places}
+					key={current}
+					current={current}
+					board={hold.held.plain}
+					cards={hold.held.data.cards}
+				/>
+			);
 	}
 }
 
 /** The board in a pane of a session's side area, which insets nothing itself. */
 export function BoardPane({ session }: { session: WorkspaceId }) {
+	const tree = useRolePlaces(PI_WORKSPACE, ANY_PLACE);
 	return (
 		<div className={styles.pane} data-tasks-pane="">
-			<BoardScreen current={session} />
+			<BoardScreen places={tree.kind === "ready" ? tree.rows : EMPTY} current={session} />
 		</div>
 	);
 }
@@ -80,10 +93,12 @@ export function BoardApp() {
 }
 
 function BoardView({
+	places,
 	board,
 	cards,
 	current,
 }: {
+	places: readonly RolePlaceRow[];
 	current: WorkspaceId | undefined;
 	readonly board: BoardCalls;
 	readonly cards: readonly Card[];
@@ -92,8 +107,7 @@ function BoardView({
 	const hasLegacy = useRegistry(SessionParts)?.some(
 		(part) => part.slot === "side" && part.part === "local.tasks.pane",
 	);
-	const [scope, setScope] = useState<Scope>(defaultScope(current));
-	const scopes: Scope[] = current ? ["allTasks", "thisDiscussion", "unlinked"] : ["allTasks", "unlinked"];
+	const { scope, setScope, options, members } = useScope(places, current);
 	const [query, setQuery] = useState("");
 	const [opened, setOpened] = useState<TaskId>();
 	const [dragging, setDragging] = useState<TaskId>();
@@ -142,12 +156,7 @@ function BoardView({
 						value={query}
 					/>
 				</div>
-				<Pick
-					label={t("scope")}
-					value={scope}
-					onPick={setScope}
-					options={scopes.map((value) => ({ value, label: t(value) }))}
-				/>
+				<Pick label={t(current ? "scope" : "appScope")} value={scope} onPick={setScope} options={options} />
 				{hasLegacy && cards.length === 0 ? (
 					<ConfirmPopover
 						act={t("importAct")}
@@ -173,7 +182,7 @@ function BoardView({
 			<ErrorLine text={action.error} />
 			<div className={styles.columns}>
 				{columnsOf(
-					shown.filter((card) => inScope(card, scope, current)),
+					shown.filter((card) => inScope(card, scope, current, members)),
 					query,
 				).map(({ column, cards: inside }) => (
 					<section

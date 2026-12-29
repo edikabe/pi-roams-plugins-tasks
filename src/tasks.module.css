@@ -45,6 +45,15 @@
 	gap: var(--semantic-dimension-space-gap-medium);
 }
 
+.head > button[aria-haspopup="listbox"] {
+	max-inline-size: min(100%, 20rem);
+}
+.head > button[aria-haspopup="listbox"] > span:first-child {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
 /* The pane tab or the app title bar names the board. */
 .filter {
 	flex: 1 1 8rem;

@@ -20,6 +20,7 @@ it("keeps catalog signatures in sync and renders shared states in the reader’s
 	let current = language("en");
 	const t = messages.reading(() => current);
 	assert.equal(t("app"), "Tasks");
+	assert.equal(t("appScope"), "Filter by discussion link");
 	const full = messages.message("boardFull", 500);
 	assert.deepEqual(
 		COLUMNS.map((k) => t(columns[k])),
@@ -28,6 +29,7 @@ it("keeps catalog signatures in sync and renders shared states in the reader’s
 	assert.equal(t("clearTitle", 1), "Delete 1 completed task?");
 	assert.match(t.render(full), /500 tasks/);
 	current = language("fr-CA");
+	assert.equal(t("appScope"), "Filtrer par lien avec une discussion");
 	assert.equal(t("app"), "Tasks");
 	assert.deepEqual(
 		COLUMNS.map((k) => t(columns[k])),

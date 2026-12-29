@@ -1,9 +1,16 @@
-export type Scope = "allTasks" | "thisDiscussion" | "unlinked";
+import type { SpaceScope } from "./spaces.ts";
+export type Scope = SpaceScope | "allTasks" | "thisDiscussion" | "unlinked";
 export const defaultScope = (current?: string): Scope => (current ? "thisDiscussion" : "allTasks");
+
+/** When the current chat moves out of the selected space, return to that chat rather than the whole board. */
+export function resolveScope(selected: Scope, options: readonly { value: Scope }[], current?: string): Scope {
+	return options.some((option) => option.value === selected) ? selected : defaultScope(current);
+}
 export function inScope(
 	card: { session?: string | undefined; discussions?: readonly string[] | undefined },
 	scope: Scope,
 	current?: string,
+	members?: ReadonlySet<string>,
 ) {
 	switch (scope) {
 		case "allTasks":
@@ -12,6 +19,11 @@ export function inScope(
 			return !card.session && !card.discussions?.length;
 		case "thisDiscussion":
 			return !!current && (card.session === current || !!card.discussions?.includes(current));
+		default:
+			return (
+				!!members &&
+				((!!card.session && members.has(card.session)) || !!card.discussions?.some((id) => members.has(id)))
+			);
 	}
 }
 
