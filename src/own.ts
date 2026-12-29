@@ -44,7 +44,6 @@ export type Task = Static<typeof Task>;
  * A task as the board shows it: its row, the session it started once it did (the session's workspace), and `unsent`
  * while that session has not got its first message (Start sends it again).
  */
-const LegacyCard = obj({ ...TASK, session: opt(WorkspaceId), unsent: opt(bool()) });
 export const Card = obj({
 	...TASK,
 	discussions: opt(arr(WorkspaceId)),
@@ -85,10 +84,16 @@ const changeFields = {
 	priority: opt(Priority),
 	column: opt(Column),
 };
-const ChangeArgs = obj(changeFields);
+
 export const LinkedChange = obj({ ...changeFields, attach: opt(WorkspaceId), detach: opt(arr(WorkspaceId)) });
 
-/** Wire shape shared with local.tasks 0.4.0 (v2). Keep this stable for the optional reader. */
+// The legacy protocol checks the entire v2 contract, even though import only calls list.
+// Never derive this enum from the current board: local.tasks 0.4.0 has no Idea column.
+export const LegacyColumn = oneOf("backlog", "in-progress", "blocked", "review", "done");
+const LegacyCard = obj({ ...TASK, column: LegacyColumn, session: opt(WorkspaceId), unsent: opt(bool()) });
+const LegacyAdd = obj({ ...addFields, column: opt(LegacyColumn) });
+const LegacyChange = obj({ ...changeFields, column: opt(LegacyColumn) });
+
 export const baseBoard = {
 	params: {},
 	hostAddress: () => Server(),
@@ -97,10 +102,10 @@ export const baseBoard = {
 	methods: {
 		/** Every task, in the order they were made. */
 		list: method(obj({}), arr(LegacyCard)),
-		add: method(AddArgs, LegacyCard),
-		move: method(obj({ task: TaskId, column: Column }), LegacyCard),
+		add: method(LegacyAdd, LegacyCard),
+		move: method(obj({ task: TaskId, column: LegacyColumn }), LegacyCard),
 		/** Changes the fields given; the page's form sends a column with them, the agents' tool none. */
-		update: method(ChangeArgs, LegacyCard),
+		update: method(LegacyChange, LegacyCard),
 		remove: method(obj({ task: TaskId })),
 		/**
 		 * Starts a session for a task, as the person calling: a new session in Pi named by the task's title, its first

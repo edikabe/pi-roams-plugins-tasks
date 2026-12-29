@@ -1,11 +1,21 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
+import { checkValue, BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
 import { Things } from "@earendil-works/pi-roam/v1/server";
 import { owner, TEST_MODEL_PROVIDER, testModelProvider, testServer } from "@earendil-works/pi-roam/v1/testing";
 import { LegacyBoard } from "../src/own.server.ts";
-import { Board } from "../src/own.ts";
+import { AddArgs, Board, Column, LegacyColumn } from "../src/own.ts";
 import { stage } from "./fixture.ts";
+
+it("keeps the original five-column schema separate from the current board", () => {
+	for (const column of ["backlog", "in-progress", "blocked", "review", "done"]) {
+		assert.equal(checkValue(LegacyColumn, column), undefined);
+		assert.equal(checkValue(Column, column), undefined);
+	}
+	for (const invalid of ["idea", "unknown", null, 42]) assert.ok(checkValue(LegacyColumn, invalid));
+	assert.equal(checkValue(AddArgs, { title: "Later", column: "idea" }), undefined);
+	assert.ok(checkValue(Column, "unknown"));
+});
 
 const legacy = process.env.LEGACY_TASKS;
 const plugins = legacy ? [await stage(legacy, "original"), await stage(), TEST_MODEL_PROVIDER] : [];
@@ -17,7 +27,7 @@ it("imports local.tasks 0.4 once and keeps both boards independent", { skip: !le
 		await testModelProvider(t, { workspace: pi, by: as, script: ["Ready."] }, context);
 		const client = await t.client(as, context);
 		await client.root(async (ctx) => {
-			const original = await ctx.get(LegacyBoard, {});
+			const original = await ctx.get(LegacyBoard, {}, { readyTimeout: 5000 });
 			const fork = await ctx.get(Board, {});
 			await assert.rejects(fork.importLegacy({}, ctx), /no tasks to import/);
 			const task = await original.add({ title: "Original", description: "Détail", priority: "urgent" }, ctx);
