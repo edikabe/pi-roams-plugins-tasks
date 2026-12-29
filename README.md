@@ -1,19 +1,37 @@
 # Tasks
 
-[Français](README.fr.md) · [Roadmap](https://github.com/edikabe/pi-roam-tasks/blob/main/ROADMAP.md) · A shared Kanban board for Pi Roam. Use it as an app or beside a conversation. Both views follow the same cards live. English and French follow Pi’s language preference, including while a form is open.
+[Français](README.fr.md) · [More Pi Roam plugins](https://edikabe.github.io/pi-roam-plugins/) · [Roadmap](https://github.com/edikabe/pi-roam-tasks/blob/main/ROADMAP.md)
 
-## Use the board
+**Start a Pi session from a Kanban card.** Write the task once, press ▶ and Pi sends the title and description to a new session. The card moves to **In progress** and shows the session’s status. Click it to jump back into the conversation.
 
-- Open **Tasks** in the app switcher (`/?app=edikabe.tasks.app`) or choose **+ → Tasks** beside a chat. Scroll horizontally on narrow screens.
-- **New task** accepts a title, description, priority and starting column. Click a title to edit it. Save with Cmd/Ctrl+Enter. Move tasks by dragging or using the card’s column picker.
-- Filter by title. **Clear** in **Done** asks for confirmation with the number of matching cards. It **permanently deletes only the visible completed tasks**. The server skips tasks already deleted or moved out of Done. Clear the filter first to include every completed task. Removing a card never stops or deletes a session.
-- **Start session** creates a conversation in Global using its defaults, sends the task and ID and moves the card to In progress. Click a session’s status to open it. **Idle** does not mean Done. If delivery fails, **Send again** retries the same message. Archived sessions keep their links; removed sessions can be replaced.
+![Tasks in Pi Roam: six Kanban columns, an urgent blocked task, linked sessions and a Clear button in Done.](docs/screenshots/kanban-en.png)
+
+## Quick start
+
+In **Plugins → Add plugin**, paste:
+
+```text
+git:github.com/edikabe/pi-roam-tasks
+```
+
+Open **Tasks** in the app switcher for the full board, or choose **+ → Tasks** beside a chat. Both views update live. Select **New task**, give it a title and press **⌘/Ctrl + Enter** to save.
 
 ## Filter by discussion
 
 The app opens on **All tasks**. Beside a chat, **This discussion** shows tasks created there by agents, cards linked manually and the card that launched the session. **No discussion** finds cards without either kind of link. Title search and **Clear** apply only to the filtered cards.
 
 New cards in the pane have **Link to this discussion** checked by default. To link an existing card, switch to **All tasks**, open it, check the box and save. Repeat in another chat to keep both links. Click a discussion name on the card to open it. Unlinking never deletes a discussion or undoes a ▶ launch. Filters do not change access rights.
+
+## Filter by space
+
+In the side pane, choose **This space** or a parent space to include discussions in all its subspaces. This uses the Pi Roam hierarchy, not the folder on disk. A card appears once if any linked discussion belongs to that branch. When two spaces share a name, their paths distinguish them. Moving a discussion updates the view automatically. If the selected space no longer contains the open chat, the filter returns to **This discussion**. **Global** includes accessible discussions, while **All tasks** also includes unlinked cards.
+
+## Work with your agents
+
+- **Plan in six columns.** Set a priority, then drag a card from Idea to Done or use its column menu on mobile.
+- **See what needs you.** A session can be working, waiting for you or idle. An idle session doesn’t mark the task done: you can still review the result.
+- **Update the board from chat.** Try asking Pi: “List the blocked tasks, then move ‘Fix expired share links’ to Review.”
+- **Clear finished work selectively.** Filter by title, then choose **Clear** in **Done**. Confirm the count to permanently delete only matching completed cards. Linked sessions stay intact.
 
 ## Migrate from `local.tasks` (optional)
 
@@ -23,12 +41,14 @@ The boards use separate storage and tools. **Import before creating your first c
 2. In the **empty** Tasks app (`edikabe.tasks`), click **Import from local.tasks** and confirm. This takes one snapshot of all cards, regardless of filter. It preserves IDs, titles, descriptions, priorities, columns, creation times, session links and pending delivery. It sends no messages and does not change the original board. It refuses to merge into a nonempty board.
 3. Compare the cards and links. Review the new plugin’s agent tool permissions separately, then disable `local.tasks`. No ongoing sync: changes in the new board do not go back to the original. If the original plugin is absent, the import button is hidden.
 
-## Access and agents
+## Access and storage
 
-One board per Pi, up to 500 tasks in Pi’s store. Only Pi owners can open it. By default **agents across sessions can read and modify the entire board**, even outside the session that created a task. Under **Settings → Agent tools → Tasks**, restrict `edikabe__tasks__tools__list`, `__add`, `__move`, `__update` and `__remove` by place. Starting sessions, importing and bulk cleanup require a person.
+Pi stores one board with up to 500 tasks. Only Pi owners can open it. **By default, agents in all sessions can read and change the entire board.** Limit their tools by workspace under **Settings → Agent tools → Tasks**. Starting a session from a card and clearing completed tasks in bulk require a person.
 
-## Local setup and verification
+The interface follows Pi’s language preference (English or French). Requires Pi Roam 1.12 or later in the 1.x series.
 
-Use Pi Roam 1.12 and a compatible Node.js (26.15.1 or later). In Pi’s Plugins settings, add the absolute path to this folder. For development, run `npm ci --ignore-scripts`, `npm run check`, `npm test` and `npm run test:page` in this directory. The browser suite uses Chrome or Chromium (`CHROMIUM_BIN` if needed). Set `LEGACY_TASKS` to a trusted `local.tasks` source directory to include the cross-plugin migration tests in both suites. These tests run isolated servers with synthetic tasks and a simulated model. `TASKS_SHOTS` optionally names an existing screenshot directory.
+## Development
 
-Independent adaptation by Edikabe of [Oleg Mayhopar’s Tasks 0.4.0](https://github.com/Mayhopar/i-need-to-pi/tree/0796bb3f48fa3e700b0ec544d800ad5156e563fa/tasks). [MIT](LICENSE) · [Third-party notices](THIRD-PARTY-NOTICES.md).
+With Node.js 26.15.1 or later and Chrome or Chromium installed, run `npm ci --ignore-scripts`, `npm run check`, `npm test` and `npm run test:page`. Set `CHROMIUM_BIN` if needed. Tests use isolated Pi servers, sample cards and a simulated model.
+
+Adapted by Edikabe from [Tasks by Oleg Mayhopar](https://github.com/Mayhopar/i-need-to-pi/tree/0796bb3f48fa3e700b0ec544d800ad5156e563fa/tasks). [MIT license](LICENSE) · [Third-party notices](THIRD-PARTY-NOTICES.md).
